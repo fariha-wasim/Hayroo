@@ -19,11 +19,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-    
+
       - name: Install frontend dependencies
         working-directory: client
         run: npm install --legacy-peer-deps
- 
+
       - name: Build frontend
         working-directory: client
         env:
@@ -40,18 +40,18 @@ jobs:
         env:
           PRIVATEKEY: ${{ secrets.PRIVATEKEY }}
           HOST: ${{ secrets.HOST }}
+
       - name: Upload frontend
         run: |
-          scp -r client/build/* $USER_NAME@$HOST:/var/www/html/
+          scp -i ~/.ssh/id_ed25519 -r client/build/* $USER_NAME@$HOST:/var/www/html/
         env:
           HOST: ${{ secrets.HOST }}
           USER_NAME: ${{ secrets.USER }}
-          PRIVATEKEY: ${{ secrets.PRIVATEKEY }}
 
       - name: Deploy backend
-        run: |
-          ssh $USER_NAME@$HOST 'cd ~/Hayroo && git fetch origin && git reset --hard origin/master && cd server && npm install && printf "DATABASE=%s\n" "$DATABASE" > .env && chmod 600 .env && pm2 restart hayroo-backend --update-env || pm2 start app.js --name hayroo-backend'
         env:
           HOST: ${{ secrets.HOST }}
           USER_NAME: ${{ secrets.USER }}
           DATABASE: ${{ secrets.DATABASE }}
+        run: |
+          ssh -i ~/.ssh/id_ed25519 $USER_NAME@$HOST "cd ~/Hayroo && git fetch origin && git reset --hard origin/master && cd server && npm install && printf 'DATABASE=%s\n' '$DATABASE' > .env && chmod 600 .env && (pm2 restart hayroo-backend --update-env || pm2 start app.js --name hayroo-backend)"
