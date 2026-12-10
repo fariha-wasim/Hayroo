@@ -1,11 +1,12 @@
 const mongoose = require("mongoose");
-try {
-  mongoose.connect("mongodb://localhost:27017/Ecommerce", {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-    useCreateIndex: true,
-  });
+
+mongoose.connect(process.env.DATABASE, {
+  useNewUrlParser: true,
+  useUnifiedTopology: true,
+})
+.then(() => {
   console.log("Database Connected Successfully");
-} catch (err) {
-  console.log("Database Not Connected");
-}
+})
+.catch((err) => {
+  console.log("Database Not Connected:", err.message);
+});
