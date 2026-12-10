@@ -1,5 +1,5 @@
 
-name: Hayroo CI/CD
+name: Hayroo Frontend Deployment
 
 on:
   push:
@@ -7,51 +7,86 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: hayroo-frontend-deploy
+  cancel-in-progress: true
+
 jobs:
-  deploy:
+  deploy-frontend:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Get project code
+      # Get project code
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: Install frontend dependencies
+      # Install dependencies
+      - name: Install Dependencies
         working-directory: client
         run: npm install --legacy-peer-deps
 
-      - name: Build frontend
+      # Build React frontend
+      - name: Build Frontend
         working-directory: client
         env:
           REACT_APP_API_URL: ${{ secrets.REACT_APP_API_URL }}
           NODE_OPTIONS: --openssl-legacy-provider
-        run: npm run build
-
-      - name: Prepare SSH
         run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$PRIVATEKEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+          npm run build
+          test -f build/index.html
+
+      # Configure SSH
+      - name: Configure SSH
         env:
           PRIVATEKEY: ${{ secrets.PRIVATEKEY }}
           HOST: ${{ secrets.HOST }}
-
-      - name: Upload frontend
         run: |
-          scp -i ~/.ssh/id_ed25519 -r client/build/* $USER_NAME@$HOST:/var/www/html/
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$PRIVATEKEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+
+      # Prepare server directory
+      - name: Prepare Deployment Directory
         env:
           HOST: ${{ secrets.HOST }}
-          USER_NAME: ${{ secrets.USER }}
+          USER: ${{ secrets.USER }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          ssh -i ~/.ssh/id_ed25519 "$USER@$HOST" \
+            "mkdir -p /tmp/hayroo-build-$RUN_ID"
 
-      - name: Deploy backend
+      # Upload frontend build
+      - name: Upload Frontend
         env:
           HOST: ${{ secrets.HOST }}
-          USER_NAME: ${{ secrets.USER }}
-          DATABASE: ${{ secrets.DATABASE }}
+          USER: ${{ secrets.USER }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          ssh -i ~/.ssh/id_ed25519 $USER_NAME@$HOST "cd ~/Hayroo && git fetch origin && git reset --hard origin/master && cd server && npm install && printf 'DATABASE=%s\n' '$DATABASE' > .env && chmod 600 .env && (pm2 restart hayroo-backend --update-env || pm2 start app.js --name hayroo-backend)"
+          scp -i ~/.ssh/id_ed25519 -r client/build/. \
+            "$USER@$HOST:/tmp/hayroo-build-$RUN_ID/"
+
+      # Deploy files to Nginx
+      - name: Deploy to Nginx
+        env:
+          HOST: ${{ secrets.HOST }}
+          USER: ${{ secrets.USER }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          ssh -i ~/.ssh/id_ed25519 "$USER@$HOST" "
+            find /var/www/html -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+            cp -a /tmp/hayroo-build-$RUN_ID/. /var/www/html/
+            rm -rf /tmp/hayroo-build-$RUN_ID
+            sudo nginx -t
+            sudo systemctl reload nginx
+          "
