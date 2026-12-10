@@ -38,7 +38,7 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.PRIVATEKEY }}
           HOST: ${{ secrets.HOST }}
 
       - name: Upload frontend
@@ -47,7 +47,7 @@ jobs:
         env:
           HOST: ${{ secrets.HOST }}
           USER_NAME: ${{ secrets.USER }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.PRIVATEKEY }}
 
       - name: Deploy backend
         run: |
