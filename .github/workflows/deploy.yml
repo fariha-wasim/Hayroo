@@ -34,13 +34,12 @@ jobs:
       - name: Prepare SSH
         run: |
           mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$PRIVATEKEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
         env:
           PRIVATEKEY: ${{ secrets.PRIVATEKEY }}
           HOST: ${{ secrets.HOST }}
-
       - name: Upload frontend
         run: |
           scp -r client/build/* $USER_NAME@$HOST:/var/www/html/
