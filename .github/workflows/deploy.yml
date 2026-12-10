@@ -2,18 +2,57 @@
 name: Hayroo CI/CD
 
 on:
+  push:
+    branches:
+      - master
   workflow_dispatch:
 
 jobs:
-  test:
+  deploy:
     runs-on: ubuntu-latest
 
     steps:
       - name: Get project code
         uses: actions/checkout@v4
 
-      - name: Check project files
-        run: ls -la
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
 
-      - name: Show Node version
-        run: node --version
+      - name: Install frontend dependencies
+        working-directory: client
+        run: npm install
+
+      - name: Build frontend
+        working-directory: client
+        env:
+          REACT_APP_API_URL: ${{ secrets.REACT_APP_API_URL }}
+          NODE_OPTIONS: --openssl-legacy-provider
+        run: npm run build
+
+      - name: Prepare SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          HOST: ${{ secrets.HOST }}
+
+      - name: Upload frontend
+        run: |
+          scp -r client/build/* $USER_NAME@$HOST:/var/www/html/
+        env:
+          HOST: ${{ secrets.HOST }}
+          USER_NAME: ${{ secrets.USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: Deploy backend
+        run: |
+          ssh $USER_NAME@$HOST 'cd ~/Hayroo && git fetch origin && git reset --hard origin/master && cd server && npm install && printf "DATABASE=%s\n" "$DATABASE" > .env && chmod 600 .env && pm2 restart hayroo-backend --update-env || pm2 start app.js --name hayroo-backend'
+        env:
+          HOST: ${{ secrets.HOST }}
+          USER_NAME: ${{ secrets.USER }}
+          DATABASE: ${{ secrets.DATABASE }}
