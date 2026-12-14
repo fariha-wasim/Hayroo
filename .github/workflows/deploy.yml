@@ -1,0 +1,110 @@
+
+name: Hayroo CI/CD
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build frontend
+        working-directory: client
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+          REACT_APP_API_URL: ""
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+
+      - name: Package deployment files
+        run: |
+          tar -czf frontend.tar.gz -C client/build .
+          tar -czf server.tar.gz \
+            --exclude=node_modules \
+            --exclude=.env \
+            --exclude=public/uploads \
+            -C server .
+
+      - name: Configure SSH
+        env:
+          PRIVATE_KEY: ${{ secrets.PRIVATEKEY }}
+          HOST: ${{ secrets.HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+
+      - name: Prepare environment file
+        env:
+          DATABASE: ${{ secrets.DATABASE }}
+        run: |
+          umask 077
+          printf 'DATABASE=%s\nPORT=8000\n' "$DATABASE" > server.env
+
+      - name: Upload deployment files
+        env:
+          HOST: ${{ secrets.HOST }}
+          USER: ${{ secrets.USER }}
+        run: |
+          scp frontend.tar.gz server.tar.gz server.env \
+            "$USER@$HOST:/tmp/"
+
+      - name: Deploy frontend and backend
+        env:
+          HOST: ${{ secrets.HOST }}
+          USER: ${{ secrets.USER }}
+        run: |
+          ssh "$USER@$HOST" 'bash -s' <<'REMOTE'
+            set -e
+
+            # Backend deployment
+            mkdir -p ~/Hayroo/server/public/uploads
+
+            tar -xzf /tmp/server.tar.gz -C ~/Hayroo/server
+
+            install -m 600 /tmp/server.env ~/Hayroo/server/.env
+
+            cd ~/Hayroo/server
+            npm install --omit=dev
+
+            if pm2 describe hayroo-backend >/dev/null 2>&1; then
+              pm2 restart hayroo-backend --update-env
+            else
+              pm2 start app.js --name hayroo-backend
+            fi
+
+            pm2 save
+
+            # Frontend deployment
+            sudo mkdir -p /var/www/hayroo
+            sudo find /var/www/hayroo -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+            sudo tar -xzf /tmp/frontend.tar.gz -C /var/www/hayroo
+            sudo chown -R www-data:www-data /var/www/hayroo
+
+            # Nginx reload
+            sudo nginx -t
+            sudo systemctl reload nginx
+
+            # Cleanup
+            rm -f /tmp/frontend.tar.gz /tmp/server.tar.gz /tmp/server.env
+
+            echo "Hayroo deployment successful!"
+          REMOTE
+
+      - name: Cleanup runner secrets
+        if: always()
+        run: rm -f server.env
