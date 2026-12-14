@@ -3,3 +3,6 @@ uploads
 images
 package-lock.json
 img
+# Environment files
+.env
+.env.*
