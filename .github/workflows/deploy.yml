@@ -76,7 +76,6 @@ jobs:
           scp -i ~/.ssh/id_ed25519 -r client/build/. \
             "$USER@$HOST:/tmp/hayroo-build-$RUN_ID/"
 
-      # Deploy files to Nginx
       - name: Deploy to Nginx
         env:
           HOST: ${{ secrets.HOST }}
@@ -84,8 +83,9 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           ssh -i ~/.ssh/id_ed25519 "$USER@$HOST" "
-            find /var/www/html -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-            cp -a /tmp/hayroo-build-$RUN_ID/. /var/www/html/
+            sudo find /var/www/hayroo -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+            sudo cp -a /tmp/hayroo-build-$RUN_ID/. /var/www/hayroo/
+            sudo chown -R www-data:www-data /var/www/hayroo
             rm -rf /tmp/hayroo-build-$RUN_ID
             sudo nginx -t
             sudo systemctl reload nginx
