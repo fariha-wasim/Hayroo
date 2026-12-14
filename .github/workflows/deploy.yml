@@ -48,12 +48,24 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
 
+      
+
       - name: Prepare environment file
         env:
-            DATABASE: ${{ secrets.DATABASE }}
+          DATABASE: ${{ secrets.DATABASE }}
+          BRAINTREE_MERCHANT_ID: ${{ secrets.BRAINTREE_MERCHANT_ID }}
+          BRAINTREE_PUBLIC_KEY: ${{ secrets.BRAINTREE_PUBLIC_KEY }}
+          BRAINTREE_PRIVATE_KEY: ${{ secrets.BRAINTREE_PRIVATE_KEY }}
         run: |
-            umask 077
-            printf 'DATABASE=%s\nPORT=8000\n' "$DATABASE" > server.env
+          umask 077
+          {
+            printf 'DATABASE=%s\n' "$DATABASE"
+            printf 'PORT=8000\n'
+            printf 'BRAINTREE_MERCHANT_ID=%s\n' "$BRAINTREE_MERCHANT_ID"
+            printf 'BRAINTREE_PUBLIC_KEY=%s\n' "$BRAINTREE_PUBLIC_KEY"
+            printf 'BRAINTREE_PRIVATE_KEY=%s\n' "$BRAINTREE_PRIVATE_KEY"
+          } > server.env
+
 
       - name: Upload deployment files
         env:
