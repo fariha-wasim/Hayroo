@@ -19,22 +19,18 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # Get project code
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      # Install dependencies
       - name: Install Dependencies
         working-directory: client
         run: npm install --legacy-peer-deps
 
-      # Build React frontend
       - name: Build Frontend
         working-directory: client
         env:
@@ -44,19 +40,20 @@ jobs:
           npm run build
           test -f build/index.html
 
-      # Configure SSH
       - name: Configure SSH
         env:
           PRIVATEKEY: ${{ secrets.PRIVATEKEY }}
           HOST: ${{ secrets.HOST }}
         run: |
+          set -e
+          test -n "$PRIVATEKEY"
+          test -n "$HOST"
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$PRIVATEKEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$PRIVATEKEY" | tr -d '\r' > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+          ssh-keyscan -T 10 -H "$HOST" >> ~/.ssh/known_hosts
 
-      # Prepare server directory
       - name: Prepare Deployment Directory
         env:
           HOST: ${{ secrets.HOST }}
@@ -66,7 +63,6 @@ jobs:
           ssh -i ~/.ssh/id_ed25519 "$USER@$HOST" \
             "mkdir -p /tmp/hayroo-build-$RUN_ID"
 
-      # Upload frontend build
       - name: Upload Frontend
         env:
           HOST: ${{ secrets.HOST }}
@@ -76,7 +72,7 @@ jobs:
           scp -i ~/.ssh/id_ed25519 -r client/build/. \
             "$USER@$HOST:/tmp/hayroo-build-$RUN_ID/"
 
-           - name: Deploy to Nginx
+      - name: Deploy to Nginx
         env:
           HOST: ${{ secrets.HOST }}
           USER: ${{ secrets.USER }}
@@ -91,6 +87,3 @@ jobs:
             sudo nginx -t
             sudo systemctl reload nginx
           "
-          
-
-          
