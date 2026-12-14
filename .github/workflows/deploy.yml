@@ -50,10 +50,10 @@ jobs:
 
       - name: Prepare environment file
         env:
-          DATABASE: ${{ secrets.DATABASE }}
+            DATABASE: ${{ secrets.DATABASE }}
         run: |
-          umask 077
-          printf 'DATABASE=%s\nPORT=8000\n' "$DATABASE" > server.env
+            umask 077
+            printf 'DATABASE=%s\nPORT=8000\n' "$DATABASE" > server.env
 
       - name: Upload deployment files
         env:
